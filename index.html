@@ -1,109 +1,215 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Barcode Print Generator</title>
 
-<!-- JsBarcode -->
+<title>Barcode Sticker Printer (32×19 / 32×15 mm)</title>
+
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
 <style>
+
 :root {
-    --print-cols: 3;
+    /* Sticker dimensions */
+    --sticker-w: 33.3mm;
+    --sticker-h: 19.7mm;
+
+    /* Sticker spacing */
+    --gap-x: 2mm;
+    --gap-y: 2mm;
+
+    /* Paper margins */
+    --margin-x: 4mm;
+    --margin-y: 14mm;
+
+    /* Sticker box outline (screen preview) */
+    --sticker-border: 1px solid #aaa;
+
+    /* Sticker box outline (print) */
+    --sticker-border-print: 0.1pt solid #000;
+
+    /* Price text size */
+    --price-font-size: 16px;
+}
+
+* {
+    box-sizing: border-box;
 }
 
 body {
     font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     margin: 0;
     padding: 12px;
+    background: #f0f0f0;
 }
 
 .controls {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
     position: sticky;
     top: 0;
     background: #fff;
-    z-index: 10;
+    padding: 12px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    z-index: 20;
 }
 
-input, button {
-    font-size: 18px;
-    padding: 10px;
-    width: 100%;
-}
-
-button {
-    background: #000;
-    color: #fff;
-    border: none;
+input, select, button {
+    font-size: 15px;
+    padding: 9px 12px;
+    border: 1px solid #ccc;
     border-radius: 6px;
 }
 
+button {
+    background: #111;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #333;
+}
+
+.check-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    padding: 9px 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.check-control input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    margin: 0;
+    accent-color: #111;
+}
+
+/* ===== SCREEN PREVIEW ===== */
+
 .barcode-container {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(6, var(--sticker-w));
+    column-gap: var(--gap-x);
+    row-gap: var(--gap-y);
+    justify-content: start;
+    background: #fff;
+    padding: 12px;
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
 
 .barcode-item {
-    border: 1px solid #000;
-    padding: 6px;
-    text-align: center;
+    width: var(--sticker-w);
+    height: var(--sticker-h);
+    border: var(--sticker-border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     background: #fff;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
 }
 
-.price {
-    margin-top: 4px;
-    font-size: 14px;
-    font-weight: bold;
-}
-
-svg {
-    width: 100%;
+.barcode-item svg {
+    max-width: 96%;
+    max-height: 100%;
+    width: auto;
     height: auto;
 }
 
-/* Tablet / Desktop */
-@media (min-width: 768px) {
-    input, button {
-        width: auto;
-        flex: 1;
-    }
+.price {
+    font-size: var(--price-font-size, 16px);
+    font-weight: 700;
+    line-height: 1;
+    margin-top: 2px;
 }
 
-/* PRINT MODE */
+.preview-info {
+    margin-top: 12px;
+    font-size: 13px;
+    color: #555;
+}
+
+/* ===== PRINT STYLES ===== */
+
+@page {
+    size: A4;
+    margin: var(--margin-y) var(--margin-x);
+}
+
 @media print {
-    .controls {
-        display: none;
+
+    html, body {
+        background: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 210mm;
+        height: auto;
     }
 
-    body {
-        padding: 0;
+    .controls,
+    .preview-info {
+        display: none !important;
     }
 
     .barcode-container {
-        grid-template-columns: repeat(var(--print-cols), 1fr);
-        gap: 12px;
+        display: grid;
+        grid-template-columns: repeat(6, var(--sticker-w));
+        grid-auto-rows: var(--sticker-h);
+
+        column-gap: var(--gap-x);
+        row-gap: var(--gap-y);
+
+        padding: 0;
+        margin: 0;
+
+        width: auto;
+        background: none;
+        box-shadow: none;
+
+        break-inside: auto;
     }
 
     .barcode-item {
+        width: var(--sticker-w);
+        height: var(--sticker-h);
+
+        border: var(--sticker-border-print);
+        overflow: hidden;
+
+        break-inside: avoid;
         page-break-inside: avoid;
     }
 }
+
 </style>
 </head>
 
 <body>
 
 <div class="controls">
+
     <input
         type="text"
         id="barcodeInput"
-        placeholder="Scan or type barcode"
+        placeholder="Scan / type barcode"
         autofocus
         oninput="autoGenerate()"
     >
@@ -111,103 +217,266 @@ svg {
     <input
         type="number"
         id="countInput"
-        value="100"
+        value="60"
         min="1"
+        title="Total stickers"
         oninput="autoGenerate()"
-        title="Total barcodes"
     >
 
-    <input
-        type="number"
-        id="colsInput"
-        value="3"
-        min="1"
-        max="10"
-        oninput="updateCols(); autoGenerate();"
-        title="Barcodes per row (print)"
+    <select
+        id="sizeSelect"
+        onchange="changeSize(); autoGenerate();"
     >
+        <option value="19.7">32 × 19 mm</option>
+        <option value="15.6">32 × 15 mm</option>
+    </select>
 
     <input
         type="text"
         id="priceInput"
         placeholder="Price (optional)"
         oninput="autoGenerate()"
-        title="Optional price label"
     >
 
-    <button onclick="window.print()">Print</button>
+    <input
+        type="number"
+        id="priceSizeInput"
+        value="16"
+        min="6"
+        max="48"
+        step="1"
+        title="Price font size (px)"
+        oninput="changePriceSize()"
+    >
+
+    <label class="check-control">
+        <input
+            type="checkbox"
+            id="borderCheck"
+            checked
+            onchange="toggleBorder()"
+        >
+        Show border
+    </label>
+
+    <button onclick="window.print()">
+        Print Stickers
+    </button>
+
 </div>
 
 <div class="barcode-container" id="barcodeContainer"></div>
 
+<div class="preview-info" id="previewInfo"></div>
+
 <script>
+
 let debounceTimer = null;
 
-function updateCols() {
-    const cols = parseInt(document.getElementById('colsInput').value) || 3;
-    document.documentElement.style.setProperty('--print-cols', cols);
+// ===== CHANGE STICKER SIZE =====
+
+function changeSize() {
+
+    const sizeH = parseFloat(
+        document.getElementById('sizeSelect').value
+    );
+
+    const isLarge = sizeH >= 19;
+
+    // Sticker height
+    document.documentElement.style.setProperty(
+        '--sticker-h',
+        sizeH + 'mm'
+    );
+
+    // Paper top and bottom margins
+    document.documentElement.style.setProperty(
+        '--margin-y',
+        isLarge ? '14mm' : '5mm'
+    );
+
 }
 
+
+// ===== CHANGE PRICE FONT SIZE =====
+
+function changePriceSize() {
+
+    const size = parseFloat(
+        document.getElementById('priceSizeInput').value
+    ) || 16;
+
+    document.documentElement.style.setProperty(
+        '--price-font-size',
+        size + 'px'
+    );
+
+}
+
+
+// ===== SHOW / HIDE STICKER BORDER =====
+
+function toggleBorder() {
+
+    const show = document.getElementById('borderCheck').checked;
+
+    document.documentElement.style.setProperty(
+        '--sticker-border',
+        show ? '1px solid #aaa' : 'none'
+    );
+
+    document.documentElement.style.setProperty(
+        '--sticker-border-print',
+        show ? '0.1pt solid #000' : 'none'
+    );
+
+}
+
+
+// ===== GENERATE BARCODES =====
+
 function autoGenerate() {
+
     clearTimeout(debounceTimer);
 
     debounceTimer = setTimeout(() => {
+
         const value = document.getElementById('barcodeInput').value.trim();
-        const count = parseInt(document.getElementById('countInput').value);
-        const cols = parseInt(document.getElementById('colsInput').value) || 3;
+
+        const count = parseInt(
+            document.getElementById('countInput').value
+        ) || 0;
+
         const price = document.getElementById('priceInput').value.trim();
+
+        const sizeH = parseFloat(
+            document.getElementById('sizeSelect').value
+        );
+
         const container = document.getElementById('barcodeContainer');
 
         container.innerHTML = '';
-        if (!value || count <= 0) return;
 
-        // Auto-adjust barcode size based on columns
-        let barWidth = 2;
-        let barHeight = 60;
-        let fontSize = 14;
+        if (!value || count <= 0) {
 
-        if (cols >= 5) {
-            barWidth = 1.5;
-            barHeight = 45;
+            document.getElementById('previewInfo').textContent = '';
+
+            return;
+        }
+
+        const isLarge = sizeH >= 19;
+
+        // ===== BARCODE SETTINGS =====
+
+        let barWidth, barHeight, fontSize, margin;
+
+        if (isLarge) {
+
+            // 32 × 19mm
+            barWidth = 1.25;
+            barHeight = 28.5;
             fontSize = 12;
+            margin = 1.5;
+
+        } else {
+
+            // 32 × 15mm
+            barWidth = 1.25;
+            barHeight = 22.5;
+            fontSize = 12;
+            margin = 1;
+
         }
-        if (cols >= 8) {
-            barWidth = 1;
-            barHeight = 35;
-            fontSize = 10;
-        }
+
+        // ===== GENERATE STICKERS =====
 
         for (let i = 0; i < count; i++) {
+
             const item = document.createElement('div');
+
             item.className = 'barcode-item';
 
-            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            const svg = document.createElementNS(
+                "http://www.w3.org/2000/svg",
+                "svg"
+            );
+
             item.appendChild(svg);
 
-            // Optional price
-            if (price !== '') {
-                const priceDiv = document.createElement('div');
-                priceDiv.className = 'price';
-                priceDiv.textContent = "RM "+price;
-                item.appendChild(priceDiv);
+            if (price) {
+
+                const p = document.createElement('div');
+
+                p.className = 'price';
+
+                p.textContent = 'RM ' + price;
+
+                item.appendChild(p);
+
             }
 
             container.appendChild(item);
 
             JsBarcode(svg, value, {
+
                 format: "CODE128",
+
                 width: barWidth,
+
                 height: barHeight,
+
                 displayValue: true,
+
                 fontSize: fontSize,
-                margin: 4
+
+                margin: margin,
+
+                textMargin: 1
+
             });
+
         }
-    }, 120);
+
+        // ===== PAGE CALCULATION =====
+
+        const columns = 6;
+
+        const rowsPerPage = isLarge ? 13 : 17;
+
+        const stickersPerPage = columns * rowsPerPage;
+
+        const rows = Math.ceil(count / columns);
+
+        const pages = Math.ceil(count / stickersPerPage);
+
+        const marginY = isLarge ? 14 : 5;
+
+        // ===== PREVIEW INFORMATION =====
+
+        document.getElementById('previewInfo').textContent =
+
+            `${count} stickers • ` +
+            `${columns} per row • ` +
+            `${rows} total rows • ` +
+            `${pages} estimated pages • ` +
+            `${rowsPerPage} rows per page • ` +
+            `${stickersPerPage} stickers per page • ` +
+            `Top/Bottom margin: ${marginY}mm • ` +
+            `Target: 32 × ${isLarge ? 19 : 15} mm`;
+
+    }, 80);
+
 }
 
-// Init defaults
-updateCols();
+
+// ===== INITIALIZE =====
+
+changeSize();
+
+changePriceSize();
+
+toggleBorder();
+
 </script>
 
 </body>
