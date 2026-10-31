@@ -57,6 +57,7 @@ body {
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0,0,0,.08);
     z-index: 20;
+    align-items: flex-end;
 }
 
 input, select, button {
@@ -75,6 +76,20 @@ button {
 
 button:hover {
     background: #333;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.field > span {
+    font-size: 12px;
+    font-weight: 600;
+    color: #555;
+    line-height: 1;
+    white-space: nowrap;
 }
 
 .check-control {
@@ -206,48 +221,63 @@ button:hover {
 
 <div class="controls">
 
-    <input
-        type="text"
-        id="barcodeInput"
-        placeholder="Scan / type barcode"
-        autofocus
-        oninput="autoGenerate()"
-    >
+    <label class="field">
+        <span>Barcode</span>
+        <input
+            type="text"
+            id="barcodeInput"
+            placeholder="Scan / type barcode"
+            autofocus
+            oninput="autoGenerate()"
+        >
+    </label>
 
-    <input
-        type="number"
-        id="countInput"
-        value="78"
-        min="1"
-        title="Total stickers"
-        oninput="autoGenerate()"
-    >
+    <label class="field">
+        <span>Quantity</span>
+        <input
+            type="number"
+            id="countInput"
+            value="78"
+            min="1"
+            title="Total stickers"
+            oninput="autoGenerate()"
+        >
+    </label>
 
-    <select
-        id="sizeSelect"
-        onchange="changeSize(); autoGenerate();"
-    >
-        <option value="19.6">32 × 19 mm</option>
-        <option value="15.6">32 × 15 mm</option>
-    </select>
+    <label class="field">
+        <span>Sticker size</span>
+        <select
+            id="sizeSelect"
+            onchange="changeSize(); autoGenerate();"
+        >
+            <option value="19.6">32 × 19 mm</option>
+            <option value="15.6">32 × 15 mm</option>
+        </select>
+    </label>
 
-    <input
-        type="text"
-        id="priceInput"
-        placeholder="Price (optional)"
-        oninput="autoGenerate()"
-    >
+    <label class="field">
+        <span>Price (RM)</span>
+        <input
+            type="text"
+            id="priceInput"
+            placeholder="e.g. 12.90"
+            oninput="autoGenerate()"
+        >
+    </label>
 
-    <input
-        type="number"
-        id="priceSizeInput"
-        value="16"
-        min="6"
-        max="48"
-        step="1"
-        title="Price font size (px)"
-        oninput="changePriceSize()"
-    >
+    <label class="field">
+        <span>Price font size (px)</span>
+        <input
+            type="number"
+            id="priceSizeInput"
+            value="16"
+            min="6"
+            max="48"
+            step="1"
+            title="Price font size (px)"
+            oninput="changePriceSize()"
+        >
+    </label>
 
     <label class="check-control">
         <input
@@ -294,6 +324,9 @@ function changeSize() {
         '--margin-y',
         isLarge ? '14mm' : '5mm'
     );
+
+    // Default quantity per sticker size: 78 (32×19) / 102 (32×15)
+    document.getElementById('countInput').value = isLarge ? 78 : 102;
 
 }
 
