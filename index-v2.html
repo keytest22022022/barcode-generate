@@ -142,8 +142,8 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            width: 33.3mm;
-            height: 19.6mm;
+            width: 32mm;
+            height: 15mm;
             padding: 0.5mm;
             overflow: hidden;
             background: #fff;
@@ -202,6 +202,39 @@
             font-size: 14px;
         }
 
+        .field-full {
+            grid-column: 1 / -1;
+        }
+
+        .range-row {
+            display: grid;
+            grid-template-columns: 80px 80px 1fr 1fr 36px;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+
+        .range-remove {
+            padding: 0;
+            min-height: 0;
+            cursor: pointer;
+        }
+
+        .range-error {
+            color: #c00;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+
+        .range-hint {
+            color: #666;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+
+        .barcode-item.blank-item {
+            background: #fff;
+        }
+
         @media (max-width: 600px) {
             body {
                 padding: 10px;
@@ -245,8 +278,8 @@
         <div class="field">
             <label for="sizeSelect">Sticker Size</label>
             <select id="sizeSelect">
-                <option value="19.6">32 × 19 mm (78/page)</option>
-                <option value="15.6">32 × 15 mm (102/page)</option>
+                <option value="19">32 × 19 mm (78/page)</option>
+                <option value="15">32 × 15 mm (102/page)</option>
                 <option value="10">40 × 10 mm (120/page)</option>
             </select>
         </div>
@@ -271,9 +304,29 @@
             >
         </div>
 
+        <div class="field field-full">
+            <label>
+                Sticker Ranges (optional — empty uses single barcode + quantity)
+            </label>
+            <div class="range-hint">
+                Sticker numbers are 1-based. Empty barcode = blank slot.
+                Quantity = highest To when ranges are used.
+            </div>
+            <div id="rangeList"></div>
+            <button type="button" class="btn-secondary" id="addRangeBtn">
+                + Add range
+            </button>
+            <div class="range-error" id="rangeError"></div>
+        </div>
+
         <div class="checkbox-field">
             <input type="checkbox" id="borderCheck">
             <label for="borderCheck">Show sticker border</label>
+        </div>
+
+        <div class="checkbox-field">
+            <input type="checkbox" id="calibrationCheck">
+            <label for="calibrationCheck">Add calibration test page</label>
         </div>
 
     </div>
@@ -324,8 +377,8 @@
             marginTop: 14,
             gapX: 2,
             gapY: 1.83,
-            previewW: 33.3,
-            previewH: 19.6
+            previewW: 32,
+            previewH: 19
         },
 
         small: {
@@ -338,8 +391,8 @@
             marginTop: 5,
             gapX: 2,
             gapY: 2,
-            previewW: 33.3,
-            previewH: 15.6
+            previewW: 32,
+            previewH: 15
         },
 
         extra: {
@@ -348,8 +401,13 @@
             stickerH: 10,
             cols: 5,
             rows: 24,
-            marginLeft: 4,
-            marginTop: 5,
+            /*
+             * Equal margins, exact A4 fit (same rule as large/small):
+             * width  = 5×40 + 4×1 + 2×3   = 210
+             * height = 24×10 + 23×2 + 2×5.5 = 297
+             */
+            marginLeft: 3,
+            marginTop: 5.5,
             gapX: 1,
             gapY: 2,
             previewW: 40,
@@ -402,6 +460,242 @@
                 ? 'Barcode on the left, price on the right.'
                 : 'Barcode and price arranged vertically.'}
         `;
+    }
+
+
+    /*
+     * Sticker range rows (1-based inclusive From–To).
+     * Empty barcode on a range = blank slots.
+     * Gaps not covered by any range (up to max To) are also blank.
+     */
+
+    function escapeAttr(value) {
+
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+
+    function addRangeRow(from, to, barcode, price) {
+
+        const list = document.getElementById('rangeList');
+
+        const row = document.createElement('div');
+
+        row.className = 'range-row';
+
+        row.innerHTML = `
+            <input type="number" class="range-from" min="1" step="1"
+                placeholder="From" value="${escapeAttr(from)}">
+            <input type="number" class="range-to" min="1" step="1"
+                placeholder="To" value="${escapeAttr(to)}">
+            <input type="text" class="range-barcode"
+                placeholder="Barcode (empty = blank)"
+                value="${escapeAttr(barcode)}">
+            <input type="text" class="range-price"
+                placeholder="Price"
+                value="${escapeAttr(price)}">
+            <button type="button" class="range-remove"
+                title="Remove range">×</button>
+        `;
+
+        list.appendChild(row);
+
+        return row;
+    }
+
+
+    function rangeRowHasContent(row) {
+
+        return (
+            row.querySelector('.range-from').value.trim() !== '' ||
+            row.querySelector('.range-to').value.trim() !== '' ||
+            row.querySelector('.range-barcode').value.trim() !== '' ||
+            row.querySelector('.range-price').value.trim() !== ''
+        );
+    }
+
+
+    function parseStickerRanges() {
+
+        const list = document.getElementById('rangeList');
+
+        const rows = Array.from(
+            list.querySelectorAll('.range-row')
+        );
+
+        const contentRows = rows.filter(rangeRowHasContent);
+
+        const result = {
+            active: contentRows.length > 0,
+            ranges: [],
+            quantity: null,
+            error: null,
+            blankCount: 0,
+            firstBarcode: ''
+        };
+
+        if (!result.active) {
+
+            document.getElementById('rangeError').textContent = '';
+
+            return result;
+        }
+
+        const parsed = [];
+
+        for (const row of contentRows) {
+
+            const fromRaw = row.querySelector('.range-from').value.trim();
+
+            const toRaw = row.querySelector('.range-to').value.trim();
+
+            const barcode = row.querySelector('.range-barcode').value.trim();
+
+            const price = row.querySelector('.range-price').value.trim();
+
+            const from = Number(fromRaw);
+
+            const to = Number(toRaw);
+
+            if (
+                fromRaw === '' || toRaw === '' ||
+                !Number.isInteger(from) || !Number.isInteger(to) ||
+                from < 1 || to < 1
+            ) {
+
+                result.error =
+                    'Range requires From and To numbers ≥ 1.';
+
+                document.getElementById('rangeError').textContent =
+                    result.error;
+
+                return result;
+            }
+
+            if (to < from) {
+
+                result.error = 'Range To must be ≥ From.';
+
+                document.getElementById('rangeError').textContent =
+                    result.error;
+
+                return result;
+            }
+
+            parsed.push({ from, to, barcode, price });
+        }
+
+        parsed.sort((a, b) => a.from - b.from);
+
+        for (let i = 1; i < parsed.length; i++) {
+
+            if (parsed[i].from <= parsed[i - 1].to) {
+
+                result.error = 'Ranges must not overlap.';
+
+                document.getElementById('rangeError').textContent =
+                    result.error;
+
+                return result;
+            }
+        }
+
+        const hasPrintable = parsed.some((r) => r.barcode !== '');
+
+        if (!hasPrintable) {
+
+            result.error = 'At least one range needs a barcode.';
+
+            document.getElementById('rangeError').textContent =
+                result.error;
+
+            return result;
+        }
+
+        result.ranges = parsed;
+
+        result.quantity = parsed.reduce(
+            (max, r) => Math.max(max, r.to),
+            0
+        );
+
+        let blank = 0;
+
+        let firstBarcode = '';
+
+        for (let n = 1; n <= result.quantity; n++) {
+
+            const spec = getStickerSpec(n - 1, result);
+
+            if (spec.blank) {
+
+                blank++;
+
+            } else if (!firstBarcode) {
+
+                firstBarcode = spec.barcode;
+
+            }
+        }
+
+        result.blankCount = blank;
+
+        result.firstBarcode = firstBarcode;
+
+        document.getElementById('rangeError').textContent = '';
+
+        return result;
+    }
+
+
+    /*
+     * i is 0-based slot index.
+     * Returns { blank: true } or { blank: false, barcode, price }.
+     */
+
+    function getStickerSpec(i, info) {
+
+        const n = i + 1;
+
+        if (info && info.active) {
+
+            for (const range of info.ranges) {
+
+                if (n >= range.from && n <= range.to) {
+
+                    if (!range.barcode) {
+
+                        return { blank: true };
+                    }
+
+                    return {
+                        blank: false,
+                        barcode: range.barcode,
+                        price: range.price || ''
+                    };
+                }
+            }
+
+            return { blank: true };
+        }
+
+        const barcode = document.getElementById(
+            'barcodeInput'
+        ).value.trim();
+
+        const price = document.getElementById(
+            'priceInput'
+        ).value.trim();
+
+        return {
+            blank: !barcode,
+            barcode,
+            price
+        };
     }
 
 
@@ -466,16 +760,18 @@
 
     function autoGenerate() {
 
-        const barcode = document.getElementById(
+        const rangeInfo = parseStickerRanges();
+
+        const legacyBarcode = document.getElementById(
             'barcodeInput'
         ).value.trim();
 
-        const quantity = parseInt(
+        const legacyQuantity = parseInt(
             document.getElementById('countInput').value,
             10
         );
 
-        const price = document.getElementById(
+        const legacyPrice = document.getElementById(
             'priceInput'
         ).value.trim();
 
@@ -496,30 +792,54 @@
 
         preview.innerHTML = '';
 
-        if (!barcode) {
+        let quantity;
 
-            preview.innerHTML =
-                '<div class="empty-message">Please enter a barcode value.</div>';
+        if (rangeInfo.active) {
 
-            document.getElementById('previewCount').textContent =
-                '0 stickers';
+            if (rangeInfo.error) {
 
-            updateLayoutInfo();
+                preview.innerHTML =
+                    `<div class="empty-message">${rangeInfo.error}</div>`;
 
-            return;
-        }
+                document.getElementById('previewCount').textContent =
+                    '0 stickers';
 
-        if (!Number.isInteger(quantity) || quantity < 1) {
+                updateLayoutInfo();
 
-            preview.innerHTML =
-                '<div class="empty-message">Please enter a valid quantity.</div>';
+                return;
+            }
 
-            document.getElementById('previewCount').textContent =
-                '0 stickers';
+            quantity = rangeInfo.quantity;
 
-            updateLayoutInfo();
+        } else {
 
-            return;
+            if (!legacyBarcode) {
+
+                preview.innerHTML =
+                    '<div class="empty-message">Please enter a barcode value.</div>';
+
+                document.getElementById('previewCount').textContent =
+                    '0 stickers';
+
+                updateLayoutInfo();
+
+                return;
+            }
+
+            if (!Number.isInteger(legacyQuantity) || legacyQuantity < 1) {
+
+                preview.innerHTML =
+                    '<div class="empty-message">Please enter a valid quantity.</div>';
+
+                document.getElementById('previewCount').textContent =
+                    '0 stickers';
+
+                updateLayoutInfo();
+
+                return;
+            }
+
+            quantity = legacyQuantity;
         }
 
         const isExtra = L === PDF_LAYOUTS.extra;
@@ -530,7 +850,11 @@
         preview.style.columnGap = `${L.gapX}mm`;
         preview.style.rowGap = `${L.gapY}mm`;
 
+        const svgCache = new Map();
+
         for (let i = 0; i < quantity; i++) {
+
+            const spec = getStickerSpec(i, rangeInfo);
 
             const item = document.createElement('div');
 
@@ -545,16 +869,36 @@
             item.style.width = `${L.previewW}mm`;
             item.style.height = `${L.previewH}mm`;
 
-            const svg = renderPreviewBarcode(barcode, L);
+            if (spec.blank) {
 
-            item.appendChild(svg);
+                item.classList.add('blank-item');
 
-            if (price) {
+                preview.appendChild(item);
+
+                continue;
+            }
+
+            let svg = svgCache.get(spec.barcode);
+
+            if (!svg) {
+
+                svg = renderPreviewBarcode(spec.barcode, L);
+
+                svgCache.set(spec.barcode, svg);
+            }
+
+            /*
+             * Clone so each cell owns its own SVG node.
+             */
+
+            item.appendChild(svg.cloneNode(true));
+
+            if (spec.price) {
 
                 const priceDiv = document.createElement('div');
 
                 priceDiv.className = 'price';
-                priceDiv.textContent = price;
+                priceDiv.textContent = spec.price;
                 priceDiv.style.fontSize = `${priceSize}px`;
 
                 item.appendChild(priceDiv);
@@ -565,8 +909,12 @@
 
         }
 
+        const blankNote = rangeInfo.active && rangeInfo.blankCount > 0
+            ? ` (${rangeInfo.blankCount} blank)`
+            : '';
+
         document.getElementById('previewCount').textContent =
-            `${quantity} stickers`;
+            `${quantity} stickers${blankNote}`;
 
         updateLayoutInfo();
     }
@@ -704,16 +1052,18 @@
 
     function generatePDF() {
 
-        const barcode = document.getElementById(
+        const rangeInfo = parseStickerRanges();
+
+        const legacyBarcode = document.getElementById(
             'barcodeInput'
         ).value.trim();
 
-        const quantity = parseInt(
+        const legacyQuantity = parseInt(
             document.getElementById('countInput').value,
             10
         );
 
-        const priceText = document.getElementById(
+        const legacyPrice = document.getElementById(
             'priceInput'
         ).value.trim();
 
@@ -730,18 +1080,36 @@
 
         const L = getLayout();
 
-        if (!barcode) {
+        let quantity;
 
-            alert('Please enter a barcode value.');
+        if (rangeInfo.active) {
 
-            return;
-        }
+            if (rangeInfo.error) {
 
-        if (!Number.isInteger(quantity) || quantity < 1) {
+                alert(rangeInfo.error);
 
-            alert('Please enter a valid quantity.');
+                return;
+            }
 
-            return;
+            quantity = rangeInfo.quantity;
+
+        } else {
+
+            if (!legacyBarcode) {
+
+                alert('Please enter a barcode value.');
+
+                return;
+            }
+
+            if (!Number.isInteger(legacyQuantity) || legacyQuantity < 1) {
+
+                alert('Please enter a valid quantity.');
+
+                return;
+            }
+
+            quantity = legacyQuantity;
         }
 
         if (typeof JsBarcode === 'undefined') {
@@ -758,11 +1126,46 @@
             return;
         }
 
-        let barcodeCanvas;
+        const canvasCache = new Map();
+
+        function getCanvas(barcodeValue) {
+
+            if (!canvasCache.has(barcodeValue)) {
+
+                canvasCache.set(
+                    barcodeValue,
+                    renderBarcodeCanvas(barcodeValue, L)
+                );
+            }
+
+            return canvasCache.get(barcodeValue);
+        }
+
+        /*
+         * Pre-render every distinct non-blank barcode so
+         * JsBarcode failures abort before any PDF pages.
+         */
 
         try {
 
-            barcodeCanvas = renderBarcodeCanvas(barcode, L);
+            if (rangeInfo.active) {
+
+                const seen = new Set();
+
+                for (const range of rangeInfo.ranges) {
+
+                    if (range.barcode && !seen.has(range.barcode)) {
+
+                        seen.add(range.barcode);
+
+                        getCanvas(range.barcode);
+                    }
+                }
+
+            } else {
+
+                getCanvas(legacyBarcode);
+            }
 
         } catch (error) {
 
@@ -779,7 +1182,38 @@
             format: 'a4'
         });
 
+        console.log('PDF page width:', pdf.internal.pageSize.getWidth());
+        console.log('PDF page height:', pdf.internal.pageSize.getHeight());
+
         const pageCapacity = L.cols * L.rows;
+
+        /*
+         * Optional calibration test page.
+         * Print at 100% / Actual Size and measure with a ruler:
+         * - Red rectangle must be exactly 32 x 15 mm
+         * - Each reference line must be exactly 100 mm
+         */
+
+        if (document.getElementById('calibrationCheck').checked) {
+
+            pdf.setDrawColor(255, 0, 0);
+            pdf.setLineWidth(0.1);
+
+            pdf.rect(10, 10, L.stickerW, L.stickerH);
+
+            pdf.line(10, 40, 110, 40);
+            pdf.line(120, 10, 120, 110);
+
+            pdf.setFontSize(10);
+            pdf.text(
+                `Calibration: rectangle ${L.stickerW} x ${L.stickerH} mm, ` +
+                'lines 100 mm. Measure both.',
+                10, 120
+            );
+
+            pdf.addPage('a4', 'portrait');
+
+        }
 
         const isExtra = L === PDF_LAYOUTS.extra;
 
@@ -812,6 +1246,7 @@
 
             /*
              * Optional sticker border.
+             * Drawn for blank slots too so the grid stays occupied.
              */
 
             if (showBorder) {
@@ -828,6 +1263,17 @@
                 );
 
             }
+
+            const spec = getStickerSpec(i, rangeInfo);
+
+            if (spec.blank) {
+
+                continue;
+            }
+
+            const barcodeCanvas = getCanvas(spec.barcode);
+
+            const priceText = spec.price;
 
 
             /*
@@ -944,7 +1390,11 @@
          * Save PDF
          */
 
-        const safeBarcode = barcode.replace(
+        const nameSource = rangeInfo.active
+            ? (rangeInfo.firstBarcode || 'mixed')
+            : legacyBarcode;
+
+        const safeBarcode = nameSource.replace(
             /[^a-zA-Z0-9_-]/g,
             '_'
         );
@@ -1006,6 +1456,38 @@
     document.getElementById('borderCheck').addEventListener(
         'change',
         autoGenerate
+    );
+
+    document.getElementById('addRangeBtn').addEventListener(
+        'click',
+        function () {
+
+            addRangeRow();
+
+            autoGenerate();
+        }
+    );
+
+    document.getElementById('rangeList').addEventListener(
+        'input',
+        autoGenerate
+    );
+
+    document.getElementById('rangeList').addEventListener(
+        'click',
+        function (event) {
+
+            const removeBtn = event.target.closest('.range-remove');
+
+            if (!removeBtn) {
+
+                return;
+            }
+
+            removeBtn.closest('.range-row').remove();
+
+            autoGenerate();
+        }
     );
 
 
